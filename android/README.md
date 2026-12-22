@@ -6,11 +6,13 @@
 
 ## Сборка
 
-Нужны JDK 17+ и Android SDK (platform 35, build-tools 35). В `local.properties`:
+Нужны JDK 17+ и Android SDK (platform 35, build-tools 35). Скрипты `tools/build_apk.py` и
+`tools/android_screenshots.py` ищут JDK и Gradle в папке `ANDROID_TOOLS` (по умолчанию
+`%USERPROFILE%\android-tools`). В `local.properties`:
 
 ```
-sdk.dir=D\:\Claude\android-tools\sdk
-signing.file=D\:\Claude\android-tools\keys\signing.properties
+sdk.dir=C\:\\Users\\<имя>\\android-tools\\sdk
+signing.file=C\:\\Users\\<имя>\\android-tools\\keys\\signing.properties
 ```
 
 `signing.properties` (не в git): `storeFile`, `storePassword`, `keyAlias`, `keyPassword`.

@@ -24,6 +24,9 @@ python -m unittest discover tests     # все тесты / all tests
 
 ## Правила для правок / Rules for changes
 
+Правила работы с проектом и ИИ-агентами — в [AGENTS.md](AGENTS.md), технический контракт — в [docs/contract.md](docs/contract.md), текущее состояние — в [docs/status.md](docs/status.md).
+*Project and AI-agent rules are in [AGENTS.md](AGENTS.md), the technical contract in [docs/contract.md](docs/contract.md), and current status in [docs/status.md](docs/status.md).*
+
 - Интерфейс, комментарии, docstring'и и сообщения коммитов — **на русском**.
   *UI strings, comments, docstrings and commit messages are in Russian.*
 - Новая функция или исправление — с тестом в `tests/`.

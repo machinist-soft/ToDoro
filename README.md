@@ -273,6 +273,18 @@ installer in an archive (the app falls back to it by itself when updating).*
 python todoro.py
 ```
 
+### Разработка / Development
+
+Правила работы и процесс — в `AGENTS.md`, текущее состояние — `docs/status.md`, технический контракт — `docs/contract.md`, техдолг — `docs/techdebt.md`, дизайн-система — `DESIGN.md`. Агенты и навыки OpenCode — в `.opencode/`.
+
+```
+py -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m unittest discover tests
+```
+
+*Rules and workflow live in `AGENTS.md`, project status in `docs/status.md`, the technical contract in `docs/contract.md`, tech debt in `docs/techdebt.md`, and the design system in `DESIGN.md`. OpenCode agents and skills are in `.opencode/`.*
+
 ## Нашли ошибку? / Found a bug?
 
 [Сообщите об ошибке](https://github.com/machinist-soft/ToDoro/issues/new?template=bug_report.yml) или

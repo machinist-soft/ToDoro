@@ -3,10 +3,23 @@ todoro.db
 todoro.db-journal
 todo.db
 todo.db-journal
+*.db
+*.db-journal
 
-# Временные файлы Python
+# Окружение и секреты
+.venv/
+.env
+.env.*
+!.env.example
+
+# Временные файлы Python и кэши проверок
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+*.egg-info/
 
 # Ярлык содержит пути конкретного компьютера
 *.lnk

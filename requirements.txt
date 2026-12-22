@@ -1,0 +1,7 @@
+# Зависимости ToDoro (Python 3.13+)
+# Интерфейс — стандартный Tkinter, база — встроенный SQLite.
+
+pillow>=13
+pywin32
+segno
+pyinstaller
