@@ -1,0 +1,5 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "orchestrator",
+  "instructions": ["docs/status.md", "docs/contract.md", "docs/techdebt.md", "DESIGN.md"]
+}

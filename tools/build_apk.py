@@ -4,8 +4,8 @@ ToDoro-android.json — номер версии приложения; прикл
 по нему телефон узнаёт, что вышла новая версия (☰ Меню → О приложении).
 
 Нужны JDK 17+ и Android SDK — путь к SDK берётся из android/local.properties (sdk.dir),
-JDK — из переменной JAVA_HOME, а если её нет — из папки TOOLS (там они стоят на компьютере
-автора). Запуск из папки проекта:  python tools/build_apk.py
+JDK — из переменной JAVA_HOME, а если её нет — из папки ANDROID_TOOLS (по умолчанию
+%USERPROFILE%\\android-tools). Запуск из папки проекта:  python tools/build_apk.py
 """
 import json
 import os
@@ -18,7 +18,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 ANDROID = ROOT / "android"
 VERSION_FILE = "ToDoro-android.json"  # то же имя — в Updates.kt (VERSION_FILE)
-TOOLS = Path(r"D:\Claude\android-tools")
+TOOLS = Path(os.environ.get("ANDROID_TOOLS") or (Path.home() / "android-tools"))
 
 
 def property_value(text, key):

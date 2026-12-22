@@ -134,9 +134,23 @@ class CallersTests(unittest.TestCase):
 class BuddyNoteWindowTests(WindowTestCase):
     """Настоящее окно: перенос задачи в другой личный список — сообщение, потом обычная подсказка."""
 
+    def setUp(self):
+        super().setUp()
+        # После показа окна TodoApp ставит root.after(200, self.repaint): его refresh() вызывает
+        # update_buddy() и затирает разовое сообщение. Ждём, пока он сработает, иначе тест
+        # зависит от того, на какой миллисекунде старта окажется проверка.
+        self.wait(0.3)
+
     def wait(self, seconds):
         end = time.monotonic() + seconds
         while time.monotonic() < end:
+            self.root.update()
+            time.sleep(0.01)
+
+    def wait_until(self, condition, timeout=5.0):
+        """Ждёт условие с перерисовкой окна — тест не зависит от скорости машины."""
+        end = time.monotonic() + timeout
+        while not condition() and time.monotonic() < end:
             self.root.update()
             time.sleep(0.01)
 
@@ -153,13 +167,15 @@ class BuddyNoteWindowTests(WindowTestCase):
         app.refresh()
         self.pump()
         usual = app.side.totoro.message
-        with mock.patch.object(T.TodoApp, "BUDDY_NOTE_MS", 300):
+        # Запас времени большой: pump() с перерисовкой окна на медленной машине
+        # может занять заметно больше 300 мс, и таймер успел бы вернуть обычную подсказку.
+        with mock.patch.object(T.TodoApp, "BUDDY_NOTE_MS", 2000):
             app.move_to_list(task_id, "home")
             self.pump()
             self.assertEqual(app.side.totoro.message[0], "Задача перенесена в список «Дом».")
             self.assertEqual(app.side.totoro.message[3], "done")
             self.assertIsNotNone(app.buddy_note_job)
-            self.wait(0.6)
+            self.wait_until(lambda: app.buddy_note_job is None)
         self.assertIsNone(app.buddy_note_job)
         self.assertNotIn("перенесена", app.side.totoro.message[0])
         self.assertEqual(app.side.totoro.message[3], usual[3])

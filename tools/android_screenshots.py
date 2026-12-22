@@ -27,7 +27,7 @@ import team  # noqa: E402
 from examples import make_examples  # noqa: E402
 
 ANDROID = ROOT / "android"
-TOOLS = Path(r"D:\Claude\android-tools")
+TOOLS = Path(os.environ.get("ANDROID_TOOLS") or (Path.home() / "android-tools"))
 PORT = 47899
 ME = "Андрей"
 TEAM = ["Мария", "Олег", "Светлана"]
@@ -95,7 +95,11 @@ def main():
         server = phone.Server(PORT, token, prefs_path)
         threading.Thread(target=server.serve, daemon=True).start()
         env = dict(os.environ)
-        env.setdefault("JAVA_HOME", str(sorted(TOOLS.glob("jdk-*"))[-1]))
+        if not env.get("JAVA_HOME"):
+            jdks = sorted(TOOLS.glob("jdk-*"))
+            if not jdks:
+                sys.exit("Не найден JDK: укажите JAVA_HOME или папку ANDROID_TOOLS с jdk-*")
+            env["JAVA_HOME"] = str(jdks[-1])
         env.setdefault("GRADLE_USER_HOME", str(TOOLS / "gradle-home"))
         screens = ANDROID / "app" / "build" / "screens"
         shutil.rmtree(screens, ignore_errors=True)
