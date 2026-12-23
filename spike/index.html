@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'">
+  <title>ToDoro Spike</title>
+  <link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+  <main class="card">
+    <div class="top">
+      <h1>Технический спайк pywebview</h1>
+      <button id="themeBtn" class="btn soft" type="button">Тёмная тема</button>
+    </div>
+    <p id="summary" class="muted">Ожидание моста pywebview…</p>
+    <pre id="log" class="log"></pre>
+    <div class="actions">
+      <button id="pickBtn" class="btn" type="button">Выбрать файл (нативный диалог)</button>
+      <button id="quitBtn" class="btn soft" type="button">Закрыть окно</button>
+    </div>
+    <div id="drop" class="drop">Перетащите файлы сюда (проверка drag&amp;drop)</div>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
