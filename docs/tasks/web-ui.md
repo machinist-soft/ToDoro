@@ -14,8 +14,8 @@
 Что получает пользователь:
 
 - то же окно и то же поведение, но современный внешний вид: скругления, мягкие тени, нормальные иконки, аккуратная сетка формы, многоточия вместо обрезанных названий;
-- ничего не переезжает и не мигрирует: те же данные в `%APPDATA%\ToDoro`, те же общие списки, тот же телефон, тот же установщик и автозапуск;
-- обновление ставится поверх старой версии «незаметно»: тот же `ToDoro.exe`, тот же AppId, тот же ярлык и автозапуск;
+- ничего не переезжает и не мигрирует: те же данные в `%APPDATA%\ToDoro`, те же общие списки, тот же телефон;
+- обновление ставится поверх старой версии «незаметно»: тот же `ToDoro.exe`, тот же AppId, та же папка установки, тот же ярлык, автозапуск и иконка. (Сам установщик меняется: появляется проверка WebView2 и новые файлы/зависимости — см. §6.)
 - откат на старую версию 2.29.1 безопасен — формат данных не меняется.
 
 Явно **не** делаем (отклонено пользователем): полноценный сервер с логинами (FastAPI + Jinja2 SSR + Docker), Electron, Tauri, открытие в браузере.
@@ -29,14 +29,16 @@
 - **Данные**: схема SQLite (`db.py`, `NEW_COLUMNS`), файлы списков в `%APPDATA%\ToDoro` и в сетевой папке, резервные копии (`backup.py`). Никаких миграций данных, кроме уже существующего механизма `NEW_COLUMNS`.
 - **Общие списки**: `team.py`, папка, участники, ежедневные копии, `team.Probe`. Правила «открытие списка ничего не пишет» и «режим журнала SQLite не трогать» остаются.
 - **Телефон/Android**: `phone.py`, API `/api/v1/...`, ключ `phone_token`, QR через `segno`, `Api.kt`/`Repo.kt`/`SyncWorker.kt`/`Reminders.kt`/`Updates.kt`. Android-приложение не переписывается.
-- **Установщик и обновление**: `installer/ToDoro.iss` (AppId `{704F1583-…}`, AppUserModelID `ToDoro.App`, `PrivilegesRequired=lowest`, `%LOCALAPPDATA%\Programs\ToDoro`, `[Run]` запускает новую версию), `updater.py` (`run_installer` с `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`), GitHub Release `ToDoro-Setup-<ver>.exe` + sha256.
-- **Трей, хоткеи, Outlook, снимок**: `tray.py` (`--tray`, `--tray-quit`, автозапуск `HKCU\...\Run`, mutex `Local\ToDoro-tray`), горячие клавиши Ctrl+Alt+T / Ctrl+Alt+S, `outlook.py`, `snip.py`, файлы-флажки `from-outlook.flag` / `from-screen.flag`.
-- **Логика**: `smart.py`, `richtext.py`, `help_text.py`, `examples.py`, `updater.py`, `backup.py`, `outlook.py`, `snip.py`, `db.py`, `team.py`, `tray.py` — по смыслу не меняются.
+- **Установщик и обновление**: `installer/ToDoro.iss` — сохраняются AppId `{704F1583-…}`, AppUserModelID `ToDoro.App`, `PrivilegesRequired=lowest`, `%LOCALAPPDATA%\Programs\ToDoro`, `[Run]` запускает новую версию; **добавляются** проверка WebView2 (`[Code]`) и новые файлы/зависимости. `updater.py` (`run_installer` с `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`), GitHub Release `ToDoro-Setup-<ver>.exe` + sha256 — не меняются.
+- **Трей, хоткеи, Outlook, снимок**: `tray.py` (`--tray`, `--tray-quit`, автозапуск `HKCU\...\Run`, mutex `Local\ToDoro-tray`), горячие клавиши Ctrl+Alt+T / Ctrl+Alt+S, `outlook.py` (не на Tk), файлы-флажки `from-outlook.flag` / `from-screen.flag`.
+- **Логика (без Tk)**: `smart.py`, `richtext.py`, `help_text.py`, `examples.py`, `updater.py`, `backup.py`, `outlook.py`, `tray.py` — по смыслу не меняются.
 
 ### Меняется
 
 - **Интерфейс целиком**: вместо Tkinter-виджетов — HTML/CSS/JS в `web/`, вместо диалогов Tk — модалки/тосты в JS.
 - **`todoro.py`** превращается в тонкую точку входа (константы + запуск `shell.py`). Бизнес-логика из `TodoApp` выносится в чистые Python-функции (модули) и покрывается тестами.
+- **`snip.py`** — переписывается: сейчас оверлей выделения области на Tkinter (`tk.Toplevel`, `tk.Canvas`, `ImageTk.PhotoImage`, `window.after`). Новый оверлей без Tk (Win32 layered window через `ctypes`/`pywin32`, либо окно pywebview — проверить в прототипе); публичный API `select_area`/`take_snip` и тесты сохраняются.
+- **`db.py`/`team.py`** — минимальные правки в «Подготовке»: убрать зависимость `SharedConnection` от Tk (`after_idle`) и явно описать владение соединениями (см. §3.3).
 - **Добавляются** `shell.py` (окно/жизненный цикл), `server.py` (локальный HTTP), `api.py` (фасад над бизнес-логикой), `web/` (UI).
 - **Дизайн-система** дополняется CSS-токенами (`web/theme.css`), синхронными с `PALETTES` и `Theme.kt`.
 
@@ -55,18 +57,23 @@ api.py        — фасад для UI: JSON-операции поверх db/te
                 updater/help_text/examples. Чистые функции без виджетов и без HTTP.
 web/          — index.html, theme.css, js/*.js, icons.svg. Только отображение и ввод.
 todoro.py     — тонкая точка входа: константы (APP_NAME, APP_VERSION, ...), вызов shell.main()
-db.py, team.py, phone.py, backup.py, outlook.py, snip.py, smart.py, richtext.py,
-updater.py, tray.py, help_text.py, examples.py  — не меняются (по смыслу)
+db.py, team.py — минимальные правки: без Tk (SharedConnection), владение соединениями (см. 3.3)
+snip.py       — переписывается: оверлей без Tk (API select_area/take_snip сохраняется)
+phone.py, backup.py, outlook.py, smart.py, richtext.py, updater.py, tray.py,
+help_text.py, examples.py  — не меняются (по смыслу)
 ```
 
 `todoro.py` **сохраняет константы и функции, которые читаются извне регуляркой/импортом** — ломать нельзя:
 
-- `APP_VERSION` (регулярка `^APP_VERSION = "([^"]+)"` в `tools/build_installer.py`), `APP_NAME`, `APP_YEAR`, `COPYRIGHT_HOLDER`, `COPYRIGHT`;
+- `APP_VERSION` (регулярка `^APP_VERSION = "([^"]+)"` в `tools/build_installer.py`), `APP_NAME`, `APP_YEAR`, `COPYRIGHT_HOLDER`, `COPYRIGHT`, `LICENSE_SUMMARY`, `GHIBLI_NOTE`;
 - пути `LICENSE_PATH`, `RELEASE_NOTES_PATH`, `PROJECT_URL`, `ICON_PATH`, `IMAGES_DIR`;
 - `PALETTES`, `THEMES`, `windows_dark_mode()`, `THEME_SETTING`, `THEME` (тема читается при импорте);
-- фильтры/справочники `FILTERS`, `SORTS`, `REMIND_OPTIONS`, `REPEAT_OPTIONS`, `PRIORITY_*`, `priority_level()`, `remind_label()`;
+- фильтры/справочники `FILTERS`, `SORTS`, `REMIND_OPTIONS`, `REPEAT_OPTIONS`, `PRIORITY_NAMES`, `PRIORITY_HINTS`, `priority_level()`, `remind_label()`, `REMIND_LABELS`, `REPEAT_LABELS`, `EMPTY_TEXT`;
+- тексты/лимиты `SEARCH_HINT`, `MAILTO_LIMIT`, `MAIL_FILES_WARN`, `BUDDY_MAX_TASKS`, `REMINDERS_MAX`, `DEFAULT_TIME`, `DRAFTS_DIR`, `TEMP_MAX_AGE`, `RISKY_TYPES`, `ERROR_REASONS`, `CSV_COLUMNS`, `CSV_TEMPLATE_COLUMNS`, `DEFAULT_CARD_FIELDS`, `LANE_COLORS`, `APP_CHECK_MS`, `CHECK_EVERY_MS`, `WATCH_EVERY_MS`;
 - флаги и метки `INSTANCE_MUTEX`, `SHOW_EVENT`, `RESTART_FLAG`, `OUTLOOK_FLAG`, `SNIP_FLAG`, `OUTLOOK_FLAG_FILE`, `SNIP_FLAG_FILE`, `OUTLOOK_HOTKEY`, `SNIP_HOTKEY`;
 - `single_instance()`, `wake_app()`, `run_tray()`, `start_hotkey()` — переезжают в `shell.py`/`tray.py` без изменения поведения.
+
+Часть этих констант логично переедет в новые модули (`list_logic`, `api.py`), но **имена и значения** сохраняются, а `APP_VERSION`/`APP_NAME`/`APP_YEAR`/`COPYRIGHT_HOLDER`/`COPYRIGHT`/`PALETTES` остаются в `todoro.py` — их читают регуляркой/импортом `tools/build_installer.py`, `updater.py`, тесты.
 
 ### 3.2. Бизнес-логика выносится из `TodoApp`
 
@@ -82,24 +89,25 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 
 Цель: JS **только** отображает и вводит; в SQLite не лезет; источник правды — Python. Эти чистые функции покрываются `unittest` (см. раздел 9).
 
-### 3.3. Процесс и потоки
+### 3.3. Процесс, потоки и владение соединениями
 
-- `shell.py` — главный поток: создаёт окно `pywebview`, поднимает `server.py` в фоновом потоке (uvicorn/FastAPI или свой `ThreadingHTTPServer`), ждёт жизненный цикл окна.
+- `shell.py` — главный поток: **сначала** поднимает `server.py` (порт `0` → ОС выдаёт свободный), узнаёт порт, **потом** создаёт окно `pywebview` и грузит `http://127.0.0.1:PORT/` (иначе гонка и белый экран). Ждёт жизненный цикл окна.
 - Сеть/SMB — **только** в фоновых потоках (правило контракта): проверка связи (`team.Probe`), открытие общих списков, Outlook/COM, скачивание обновления. Открытие списка ничего не пишет.
-- Внешние изменения (общая папка, телефон через `phone.py`, таймер напоминаний) JS узнаёт периодическим опросом `tick(since)` раз в ~1 с (см. 4.2) — опрос переживает перезагрузку страницы.
-- Долгие операции в `api.py` — асинхронные: запрос возвращается сразу с «принято», результат приходит следующим `tick` или отдельным статусом; долгие — через фоновый поток + статус в состоянии (аналог `in_background`, но без Tk-цикла).
+- **Владение соединениями SQLite.** Сейчас `db.SharedConnection` завязан на Tk (`self.root.after_idle(self.end_reading)`, чтение в одной транзакции до idle; `conn.root` задаётся в `todoro.py`; `check_same_thread=False`). При HTTP-сервере в потоках это даст гонки/«database is locked». Правило: **одно соединение списка принадлежит одному потоку/очереди** (или блокировка на список). `db.py`/`team.py` правятся в «Подготовке»: убрать `after_idle`, ввести явную границу транзакции на операцию API (или планировщик без Tk); `restore_backup` закрывает/переоткрывает соединения (`restoring`, `close_quietly`) — это переносится в `api.py` без Tk.
+- **Снимок состояния обновляет фоновый наблюдатель** (аналог `team.Probe`/`watch_changes`/`on_fresh_probe`, с учётом `own_writes`), а `tick` читает кэш и отдаёт изменения по ревизии. `tick` **не** ходит в SQLite/сеть каждый раз (общий список по SMB нельзя читать раз в секунду). Форма/модалки/поиск/скролл не сбрасываются на `tick`; опрос ставится на паузу, когда окно скрыто/свёрнуто.
+- **Долгие операции** — модель заданий: `job_id` + статус/прогресс/ошибка/отмена (в `tick` или `GET /ui/v1/jobs/<id>`). Покрывает: проверку/скачивание обновления, проверку связи, восстановление бэкапа, импорт CSV, `move_to_list` по сети, чтение вложений для письма.
 
 ### 3.4. Флаги CLI и одиночный экземпляр
 
 Поведение сохраняется как сейчас (`todoro.py` `__main__`, `single_instance`, `wake_app`, `run_tray`):
 
 - `--tray` → `tray.run(...)`, связь с телефоном `phone.start_in_background(APP_VERSION)` в `on_start`;
-- `--tray-quit` → `tray.stop()`;
-- `--outlook` / `--snip` → создать файл-флажок и/или разбудить открытое окно; окно стартует скрытым (`hidden`);
+- `--tray-quit` → `tray.stop()` (вызывается и из `[UninstallRun]` установщика перед обновлением/удалением — сохранить);
+- `--outlook` / `--snip` → создать файл-флажок и/или разбудить открытое окно; отдельного флага `--hidden` нет: «скрытый старт» — это параметр запуска окна (сейчас `TodoApp(root, hidden=bool(quiet_task))`). В web-версии — решить механику (см. §12): главное окно с модальной формой **или** отдельное компактное окно pywebview под форму; при уже открытой копии флажок-файл подхватывается наблюдателем и форма показывается поверх Outlook, не поднимая главное окно; при снимке окно прячется на время выделения области.
 - `--restart` → подождать закрытия старой копии (`single_instance(15000)`);
 - одиночный экземпляр: mutex `Local\ToDoro-single-instance`, событие `Local\ToDoro-show-window`; вторая копия будит первую и выходит;
-- `SetCurrentProcessExplicitAppUserModelID("ToDoro.App")` — сохранить;
-- `--debug-ui` → открыть DevTools / разрешить отладку в обычном Edge (см. 7).
+- `SetCurrentProcessExplicitAppUserModelID("ToDoro.App")` — сохранить; **проверить в прототипе**, что AppUserModelID и `icon.ico` подхватываются окном pywebview (иконка заголовка/панели задач);
+- `--debug-ui` → два режима отладки (см. 4.1/7): DevTools внутри WebView2 (`webview.start(debug=True)`) и запуск того же сервера в обычном Edge.
 
 ### 3.5. Транспорт (один)
 
@@ -109,7 +117,7 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 2. отладку в обычном Edge (по `--debug-ui`);
 3. автотесты Playwright (системный Edge, `channel="msedge"`, без скачивания браузеров).
 
-Рекомендуемый стек — **FastAPI + uvicorn в фоновом потоке** (проверено в другом веб-проекте команды), но **без Jinja2 SSR**: статика + JSON API. Если решат не тащить FastAPI — допустим минимальный `http.server`/`ThreadingHTTPServer`, но тогда прототип обязан подтвердить, что это не усложнит маршруты и streaming вложений. Выбор — в прототипе (этап 0).
+Стек сервера — **пункт прототипа** (этап 0), с оговоркой из `AGENTS.md`: «не добавляй новые зависимости, если можно обойтись стандартной библиотекой». Минимальный вариант — `ThreadingHTTPServer` (как уже в `phone.py`), его достаточно для статики + JSON + multipart; FastAPI+uvicorn удобнее для маршрутов/streaming, но добавляет зависимости (fastapi, uvicorn, starlette, pydantic, …) и вес exe, а синхронные обработчики SQLite/SMB всё равно придётся гонять в threadpool. Без Jinja2 SSR в любом случае: статика + JSON API.
 
 Важное различие (чтобы не путать с «двумя транспортами»): сервер `phone.py` (`0.0.0.0`, ключ `phone_token`) остаётся **отдельным**, он обслуживает Android и живёт в трее. Новый UI-сервер (`127.0.0.1`, случайный токен) обслуживает окно. Это два разных клиента, а не два транспорта одного интерфейса; Tk-транспорт полностью удаляется.
 
@@ -122,56 +130,67 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 Общие правила:
 
 - Все ответы — JSON UTF-8. Ошибки — `{"error": {"message": "...", "code": "..."}}` без путей/трейсбеков (правило контракта); детали — только в локальный журнал.
-- Все запросы к `/ui/v1/*` требуют заголовок `X-ToDoro-Key: <токен>`. Без/неверного токена — `403`.
-- Входные поля проверяются по типу и значению; пути к файлам **никогда** не принимаются из запроса (только id/ключи).
-- Запросы, меняющие данные, принимают `version` задачи (защита от затирания чужих правок), как в `phone.py`.
+- Все запросы к `/ui/v1/*` требуют заголовок `X-ToDoro-Key: <токен>`. Без/неверного токена — `403` (исключение — раздача статики `web/`). Проверка `Host`/`Origin` — защита от DNS rebinding; CORS-заголовки не выдаются.
+- Входные поля проверяются по типу и значению; пути к файлам/папкам **никогда** не принимаются из запроса (только id/ключи). `POST /ui/v1/lists` не принимает «папку» — общая папка берётся из настройки `shared_folder`; id списков — строго `[A-Za-z0-9_-]+`.
+- Запросы, меняющие данные, принимают `version` задачи (защита от затирания чужих правок), как в `phone.py`, и `Content-Type: application/json`.
 - Вложения передаются через отдельные endpoints (upload/download), `phone.py`-правило «на Android вложения не передаются» не затрагивается.
 
 ### 4.1. Загрузка страницы и bootstrap
 
-- `GET /` — `web/index.html` (+ `theme.css`, JS-модули, `icons.svg`) — статика.
-- Токен окно получает **не из URL**: pywebview инжектирует его через JS-мост `window.pywebview.api.bootstrap()` → `{port, token, theme, version, user, listId}`. Для Playwright/dev-Edge (`--debug-ui`) сервер отдаёт тот же bootstrap через `GET /ui/v1/bootstrap` (доступен только при флаге) или инжектом при флаге; механизм — пункт прототипа. Токен не попадает в историю/логи/адресную строку.
+- `GET /` — `web/index.html` (+ `theme.css`, JS-модули, `icons.svg`) — статика (без токена).
+- **Порядок запуска**: сначала `server.py` (порт `0`), узнать порт, потом открыть окно. JS ждёт событие `pywebviewready`, затем вызывает `window.pywebview.api.bootstrap()` → `{port, token, theme, version, user, listId}` (до `pywebviewready` моста нет — предусмотреть таймаут и заглушку с понятной ошибкой). Токен **не из URL** и **не в `localStorage`** — только в памяти JS; не попадает в историю/логи.
+- **Два режима отладки**: (1) DevTools внутри WebView2 — `webview.start(debug=True)`; (2) запуск в обычном Edge того же сервера. В обоих случаях сервер принимает **заранее заданный токен через конструктор** (как `phone.Server(0, ...)`, порт `0`), а не открывает безусловный неавторизованный `/bootstrap`. Никакого открытого `/ui/v1/bootstrap` без токена в обычном режиме.
 
 ### 4.2. Состояние и опрос
 
-- `GET /ui/v1/bootstrap` — `{app: {name, version}, theme, user, currentList, tickMs, debug}`.
-- `GET /ui/v1/tick?since=<монотонное-число>` — инкрементальное состояние для перерисовки:
+- `GET /ui/v1/tick?since=<ревизия>&list=<id>&filter=...&search=...&sort=...` — инкрементальное состояние для перерисовки (читает **кэш** наблюдателя, а не SQLite/сеть на каждый запрос):
   - `list`: id, имя, тип (личный/общий), связь (`online/offline`), счётчики (активные/выполнено/сегодня);
-  - `rows`: компактные строки задач открытого списка (id, title, done, status_id, due_at, priority, assignee, initiator, unit, mail/повтор — флажки, counts файлов/комментариев, version, fresh-флаг);
-  - `statuses`, `members`, `units`, `reminders_due`, `banner` (связь/сообщения), `busy` (долгие операции).
-  - Опрос раз в ~1 с; `since` — чтобы отдавать только изменения (или весь снимок при `since=0`).
+  - `rows`: компактные строки задач открытого списка (id, title, done, status_id, due_at, priority, assignee, initiator, unit, mail/повтор — флажки, counts файлов/комментариев, version, fresh-флаг, подсветка `FOUND`);
+  - `statuses`, `members`, `units`, `reminders_due`, `banner` (связь/сообщения), `jobs` (долгие операции).
+  - Опрос раз в ~1 с (пауза при скрытом/свёрнутом окне); `since` — отдавать только изменения (или весь снимок при `since=0`). Перезагрузка страницы = `since=0`.
+- **Фильтр/поиск/сортировка — на Python** (`found`, `search_stems`, `sort_rows`, `sort_key`, `marks_order`): параметры `tick` или отдельный запрос; JS их не дублирует.
+- **Открытый список**: `current_list` хранится в `settings` (глобально), как сейчас; на клиент отдаётся его id.
 
 ### 4.3. Списки
 
 - `GET /ui/v1/lists` — все списки (личные и общие, со статусом связи).
-- `POST /ui/v1/lists` — создать (имя, тип, папка); `PATCH /ui/v1/lists/<id>` — переименовать/перенести; `DELETE /ui/v1/lists/<id>` — удалить (с подтверждением через отдельный вызов, если есть данные).
+- `POST /ui/v1/lists` — создать (имя, тип; **без поля «папка»** — общая папка из настройки `shared_folder`); `PATCH /ui/v1/lists/<id>` — переименовать/перенести; `DELETE /ui/v1/lists/<id>` — удалить (с подтверждением через отдельный вызов, если есть данные).
 - `POST /ui/v1/lists/current` — переключить открытый список.
 
 ### 4.4. Задачи
 
 - `POST /ui/v1/lists/<id>/tasks` — создать (поля как в форме); поддержка быстрого ввода — разбор на стороне `api.py` (`parse_quick_input`).
-- `GET /ui/v1/lists/<id>/tasks/<n>` — карточка: полные поля, описание (безопасный HTML из `richtext.py` с экранированием), вложения (метаданные, не содержимое), комментарии, история для подсказок.
-- `PATCH /ui/v1/lists/<id>/tasks/<n>` — изменить (с `version`; при конфликте — `409` + данные конфликта).
+- `GET /ui/v1/lists/<id>/tasks/<n>` — карточка: полные поля, описание (структурированные блоки из `richtext.blocks()` — JS рендерит через DOM/`textContent`, без `innerHTML`), вложения (метаданные, не содержимое), комментарии, история для подсказок.
+- `PATCH /ui/v1/lists/<id>/tasks/<n>` — изменить (с `version`). При конфликте — `409` с составом: текущая задача (поля), изменённые поля, действие; история конфликта сервером не хранится — сравнение на клиенте по снимку формы `based_on`. Три действия разрешения (`resolve_conflict`) + случай «задачу уже удалили».
 - `DELETE /ui/v1/lists/<id>/tasks/<n>` — удалить.
 - `POST .../tasks/<n>/comments` — комментарий; `DELETE .../tasks/<n>/comments/<id>` — удалить.
+- `POST /ui/v1/lists/<id>/tasks/<n>/move` — перенести в другой список (`move_to_list`): при офлайне/общем источнике/цели — соответствующее поведение, сброс выбора.
+- `POST /ui/v1/lists/<id>/tasks/<n>/email` — письмо по задаче (`build_email`, `write_draft`, `open_email`, `ask_email_files`, лимиты `MAIL_FILES_WARN`/`MAILTO_LIMIT`, `mailto:` fallback, вложения в `.eml`, Ctrl+E).
 - Массовые действия (выполнить/перенести/назначить) — либо набор `PATCH`, либо один `POST /ui/v1/lists/<id>/tasks/batch` (решение на этапе 1; в пользу простоты — отдельные PATCH).
 
 ### 4.5. Вложения
 
-- `GET /ui/v1/lists/<id>/tasks/<n>/files/<fileId>` — скачать (метаданные + содержимое); открытие файла — по временной копии через `os.startfile`, как сейчас.
-- `POST /ui/v1/lists/<id>/tasks/<n>/files` — загрузить (multipart, лимит размера); `DELETE .../files/<fileId>` — удалить.
-- drag&drop файлов из Проводника → файлы попадают сюда (см. 7).
+- `GET /ui/v1/lists/<id>/tasks/<n>/files` — метаданные (имя, размер, автор, иконка/превью, `risky`-флаг).
+- `GET /ui/v1/lists/<id>/tasks/<n>/files/<fileId>/content` — содержимое; `POST .../files/<fileId>/open` — открыть по временной копии через `os.startfile` (только по id; опасные — подтверждение `is_risky_file`).
+- `POST /ui/v1/lists/<id>/tasks/<n>/files` — загрузить (multipart); `DELETE .../files/<fileId>` — удалить (с подтверждением). «Добавить файлы» (`add_files`) и «Вставить» из буфера (`paste_files`) сводятся к этой же загрузке.
+- drag&drop из Проводника: HTML5 `drop` отдаёт `File` без локального пути → JS читает `.arrayBuffer()` и шлёт **multipart** на `POST .../files`. Если прототип подтвердит доступ к путям через pywebview — оформить как отдельный привилегированный мост, **не** HTTP-поле с путём (см. §7/§10).
+- Санитизация имён (`file_name_for_disk`, `temp_copy`), очистка временных копий (`clean_temp_files`, `DRAFTS_DIR`, `TEMP_MAX_AGE`), превью (`small_picture`) — на стороне `api.py`.
 
 ### 4.6. Прочее (периферия, этап 3)
 
-- Настройки: `GET/PATCH /ui/v1/settings` (тема, имя, автозапуск, «Как в Windows», и т.п.).
-- Телефон: `GET /ui/v1/phone/status`, `POST /ui/v1/phone/token` (новый ключ), `DELETE /ui/v1/phone/token` (отключить), `GET /ui/v1/phone/qr` (PNG из `segno`).
-- Обновления: `GET /ui/v1/updates/check`, `POST /ui/v1/updates/install` (скачивание в фоне + прогресс), `POST /ui/v1/updates/close-and-install` (запустить `updater.run_installer` + закрыть окно + `tray.stop`).
-- Резервные копии: `GET /ui/v1/backups`, `POST /ui/v1/backups`, `POST /ui/v1/backups/restore`, экспорт/импорт CSV.
-- Справка/«Что нового»/«О программе»: `GET /ui/v1/help` (из `help_text.HELP` → структура), `GET /ui/v1/whatsnew` (из `RELEASE_NOTES.md`), `GET /ui/v1/about`.
-- Outlook/снимок: `POST /ui/v1/from-mail` (читать выделенные письма в фоне → открыть форму с данными), `POST /ui/v1/from-screen` (снимок области → приложить картинку).
-- Примеры: `POST /ui/v1/examples` (как `examples.make_examples`).
-- Служебное: `POST /ui/v1/open-folder` (открыть папку списка в Проводнике), `POST /ui/v1/open-appdata` и т.п. — только по явной кнопке, путь берётся из `db`, не из запроса.
+- **Настройки**: `GET/PATCH /ui/v1/settings` — только **allowlist** пользовательских ключей; служебные (`phone_token`, `phone_created`, `update_checked`, `tray_offered`) не отдаются и не пишутся. Allowlist (сверено по коду): `theme`, `user_name`, `shared_folder`, `start_mode`, `update_auto`, `totoro_animate`, `tour_show`, `smart_hints`, `view`, `panel_width`, `panel_collapsed`, `current_list`, `desc_lines_panel`, `desc_lines_window` + JSON-ключи `card_fields`, `list_columns_v2`, `list_column_order`, `list_sort` (через `get_json_setting`/`set_json_setting`). Побочные эффекты смены: автозапуск трея через реестр (`start_mode`/`tray_offered`), переподключение общей папки в фоне (`shared_folder`), тема (`theme`), имя (`user_name`), переключение вида (`view`).
+- **Телефон**: `GET /ui/v1/phone/status`, `POST /ui/v1/phone/token` (новый ключ), `DELETE /ui/v1/phone/token` (отключить), `GET /ui/v1/phone/qr?kind=pair|install` (PNG из `segno`; `install` — с `updater.APK_URL`). Пинг сервера/старт трея — на стороне `api.py`.
+- **Обновления**: `GET /ui/v1/updates/check` (с отменой), `POST /ui/v1/updates/install` (скачивание в фоне + прогресс/отмена, «полторы минуты нет байт», `BlockedError`, `can_self_update` — только установленный exe, иначе страница выпуска), `POST /ui/v1/updates/close-and-install` (запустить `updater.run_installer` + закрыть окно + `tray.stop`).
+- **Резервные копии**: `GET /ui/v1/backups`, `POST /ui/v1/backups`, `POST /ui/v1/backups/restore` (с `restoring`/`close_quietly` и паузой на соединения), экспорт/импорт CSV (`write_csv`/`read_csv`/`parse_csv_remind`).
+- **Колонки/статусы**: `GET/POST/PATCH/DELETE /ui/v1/lists/<id>/lanes` — CRUD, порядок, цвета `LANE_COLORS`; `POST .../lanes/reorder`.
+- **Бизнес-единицы**: `GET/POST/PATCH/DELETE /ui/v1/lists/<id>/units` — CRUD, порядок, копирование из другого списка.
+- **Справка/«Что нового»/«О программе»**: `GET /ui/v1/help` (из `help_text.HELP` → структура; иконки групп — сейчас шрифт Segoe MDL2 Assets, сопоставить с SVG или поправить `help_text.py`), `GET /ui/v1/whatsnew` (из `RELEASE_NOTES.md`), `GET /ui/v1/about` (`LICENSE_SUMMARY`, `GHIBLI_NOTE`, `PROJECT_URL`).
+- **Тур/Тоторо/Котобус**: `GET /ui/v1/tour` (шаги, «не показывать»), состояние Тоторо (настроение, `totoro_animate`), `celebrate`/`CatbusRun`.
+- **Напоминания**: `GET /ui/v1/reminders` (все списки; в общих — только `user_name`), `POST .../reminders/<id>/mark`; разбудить/показать свёрнутое окно и привлечь внимание (restore + звук/флеш).
+- **Баннер связи**: состояние в `tick` (виды alert/good/wait/hint, действие, закрытие, `hide_after`); «само не открывается — кнопка».
+- **Outlook/снимок**: `POST /ui/v1/from-mail` (читать выделенные письма в фоне → открыть форму с данными), `POST /ui/v1/from-screen` (снимок области → приложить картинку; окно прячется на время выделения).
+- **Примеры**: `POST /ui/v1/examples/add`, `POST /ui/v1/examples/delete` (два действия с подтверждениями, как `add_examples`/`delete_examples`).
+- **Служебное**: `POST /ui/v1/open-folder` (открыть папку списка в Проводнике), `POST /ui/v1/open-appdata`, `POST /ui/v1/feedback` (`send_feedback`), `POST /ui/v1/copy` (`copy_text`) — только по явной кнопке, путь берётся из `db`, не из запроса.
 
 ---
 
@@ -181,7 +200,7 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 
 - Цвета — **только** из CSS-переменных `web/theme.css`, которые зеркалят `PALETTES` (`todoro.py`) и `LightPalette`/`DarkPalette` (`Theme.kt`). Hex вне переменных запрещён. Источник правды остаётся `DESIGN.md`; токены — в `:root` (светлая) и `[data-theme=dark]` (тёмная), переключение — атрибутом на `<html>`.
 - Светлая и тёмная темы проверяются глазами в обеих.
-- Иконки — **один** собственный SVG-спрайт `web/icons.svg` (не юникод, не MDL2, не эмодзи). Тоторо/Котобус — PNG из `images/` (и `*_dark.png`), как сейчас.
+- Иконки — **один** собственный SVG-спрайт `web/icons.svg` (не юникод, не MDL2, не эмодзи). Исключение: значки групп в `help_text.HELP` сейчас заданы символами шрифта Segoe MDL2 Assets — сопоставить с SVG (или поправить `help_text.py`). Тоторо/Котобус — PNG из `images/` (и `*_dark.png`), как сейчас.
 - Тексты — на русском; длинные названия обрезаются с настоящим многоточием (CSS `text-overflow: ellipsis`), Tkinter-проблемы «без переноса/без троеточия» нет.
 - Шрифт — системный (`Segoe UI` через CSS `font-family`), как сейчас.
 
@@ -195,7 +214,7 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 - **Матрица** — 4 четверти с приоритетными цветами, нормальные (не повёрнутые) подписи осей, без дублирования смысла в заголовках.
 - **Календарь** — месячная сетка, плашки задач с многоточием, бледные будущие повторы (🔁/иконка), нормальные кнопки листания.
 - **Форма задачи** — ровная сетка; дата + время одним блоком (не «дата + кнопка 📅 + два комбобокса»); приоритет — мягкая плашка `*_SOFT` + контрастный текст, а не цвет текста.
-- **Описание** — textarea + предпросмотр (безопасный HTML из `richtext.py`, экранированный); редактор — простое поле, не WYSIWYG.
+- **Описание** — textarea + предпросмотр: JS рендерит блоки из `richtext.blocks()` через DOM API/`textContent` (**без `innerHTML`**). Редактор — простое поле, не WYSIWYG, но с хоткеями/панелью: Ctrl+B / Ctrl+I, маркированные и нумерованные списки, вставка таблицы из Excel (`richtext.tsv_to_table`), подсказки названия (`TitleSuggest` из `smart.py`) и даты/приоритета в форме.
 
 ### 5.3. Что исправляем из текущего UI (обязательные пункты)
 
@@ -206,7 +225,7 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 5. Статус и приоритет — мягкая заливка `*_SOFT` + контрастный текст, не цвет текста; до 4 цветов в строке не допускать.
 6. Форма: ровная сетка, дата/время одним блоком, без нативных `ttk.Combobox` в clam-теме.
 7. Календарь/матрица: многоточие у плашек, крупные кнопки листания, горизонтальные подписи осей матрицы.
-8. Убрать hex вне палитр: палитра цвета статуса (`todoro.py:5884-5886`), цвета четвертей матрицы (`todoro.py:6421-6424`); шрифт заголовка таблицы 9pt → токен; отступы кнопок `(14,7)` → `(12,6)`.
+8. Убрать hex вне палитр: палитра цвета статуса `LANE_COLORS` (`todoro.py:5883-5887`), цвета четвертей матрицы (`todoro.py:6421-6424`, включая `#9ca3af`), QR `#ffffff`/`#000000` (`todoro.py:5316-5321`), маркер тура `#ff00fe` (`todoro.py:5704`); шрифт заголовка таблицы 9pt → токен; отступы кнопок `(14,7)` → `(12,6)`. Цвета статусов приходят из БД (`statuses.color`, `LANE_COLORS`) — **валидировать** `^#[0-9a-fA-F]{6}$` перед применением в CSS (никакого `style` из сырой строки — CSS-инъекция).
 9. Анимации 120–160 мс (hover/focus/active), скругления 8–12 px, сетка отступов 4/8/16.
 
 ### 5.4. Android (мелочь, отдельным пунктом в этап 3/4)
@@ -221,12 +240,12 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 
 - [ ] Тот же `ToDoro.exe`, тот же `AppId` `{704F1583-0095-4838-9767-724E7112B147}` в `installer/ToDoro.iss` (не менять).
 - [ ] Та же папка установки `%LOCALAPPDATA%\Programs\ToDoro` (`DefaultDirName={autopf}\ToDoro`, `PrivilegesRequired=lowest`).
-- [ ] Те же флаги `--tray` / `--outlook` / `--snip` / `--restart`, тот же AppUserModelID `ToDoro.App`, тот же автозапуск `--tray` (реестр `Run`), та же иконка `icon.ico`.
+- [ ] Те же флаги `--tray` / `--tray-quit` / `--outlook` / `--snip` / `--restart`, тот же AppUserModelID `ToDoro.App`, тот же автозапуск `--tray` (реестр `Run`), та же иконка `icon.ico`. `--tray-quit` вызывается и из `[UninstallRun]` установщика (`installer/ToDoro.iss:64`).
 - [ ] Данные в `%APPDATA%\ToDoro` без миграций: схема только через `NEW_COLUMNS`, старые ключи `settings` читаются, версии задач сохраняются.
 - [ ] Формат общих списков и резервных копий тот же → откат на 2.29.1 безопасен.
 - [ ] `phone.py`, `phone_token`, API v1 и Android не меняются.
 - [ ] GitHub Release `ToDoro-Setup-<ver>.exe` + sha256; `updater.py` (`run_installer` с `/SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS`); `[Run]` запускает новую версию.
-- [ ] WebView2 — единственная новая системная зависимость: в установщике проверка по реестру + сценарий, если runtime нет (Evergreen bootstrapper, требует интернет, или понятное сообщение со ссылкой).
+- [ ] WebView2 — единственная новая системная зависимость: в установщике проверка по реестру + сценарий, если runtime нет (Evergreen bootstrapper, требует интернет, или понятное сообщение со ссылкой). Тихий апдейт поверх 2.29.1 тоже должен проверить WebView2 (новая версия не должна стартовать без runtime).
 - [ ] Старт окна — сразу с фоном палитры (без белой вспышки); замер «до/после» в прототипе.
 - [ ] Тур после обновления не показывать повторно (настройка «тур показан» сохраняется); «Что нового» — про новый вид.
 - [ ] Константы `todoro.py`, читаемые регуляркой/импортом, не сломаны (см. 3.1).
@@ -237,68 +256,86 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 
 **Безопасность**
 
-- Сервер слушает только `127.0.0.1`, случайный порт, случайный токен на запуск; `X-ToDoro-Key` обязателен на `/ui/v1/*`; без CORS, cookie, логинов.
-- Токен не попадает в URL/историю/логи (JS-мост, см. 4.1).
-- Экранирование: всё, что приходит из данных, рендерится как текст; HTML допускается **только** из безопасного вывода `richtext.py` (экранированный). Никакого `innerHTML` с сырыми данными.
+- Сервер слушает только `127.0.0.1`, случайный порт, случайный токен на запуск; `X-ToDoro-Key` обязателен на всех `/ui/v1/*` (кроме раздачи статики); без CORS, cookie, логинов.
+- Проверка `Host`/`Origin` (защита от DNS rebinding); CORS-заголовки не выдаются; изменяющие запросы требуют `Content-Type: application/json`; CSP `default-src 'self'` на статике.
+- Токен — только в памяти JS (JS-мост), не в URL/истории/логах/`localStorage`.
+- Экранирование: всё, что приходит из данных, рендерится как текст; описание рендерится из `richtext.blocks()` через DOM/`textContent`, **никакого `innerHTML`** с сырыми данными.
+- Цвета статусов/колонок из БД — валидация `^#[0-9a-fA-F]{6}$` перед применением в CSS (CSS-инъекция).
 - Никаких путей из запроса: открытие файла/папки — только по id/ключу, реальный путь берётся из `db`/`team`.
-- Лимиты: размер загрузки вложений, количество строк/комментариев в ответе, таймауты медленным клиентам.
+- Лимиты: размер загрузки вложений (25 МБ, дублируется на HTTP-слое — `413` до чтения всего тела), количество строк/комментариев в ответе, таймауты медленным клиентам.
 - Ошибки не раскрывают пути и трейсбеки (правило контракта, также TD-8/TD-17 в `techdebt.md`).
-- DevTools/отладка — только по `--debug-ui`.
+- DevTools/отладка — только по `--debug-ui` (два режима, см. 4.1).
 
 **Производительность**
 
 - Список отдаёт компактные строки (без `body`, без вложений); карточка — описание/файлы/комментарии по запросу; не тянуть `extras_counts` по всему списку ради одной задачи (TD-10).
-- `tick` — инкрементальный (`since`), раз в ~1 с; на больших общих списках следить за размером JSON (см. риски).
+- `tick` читает кэш наблюдателя (не SQLite/SMB на каждый запрос); инкрементальный (`since`), раз в ~1 с, пауза при скрытом окне; на больших общих списках следить за размером JSON (см. риски).
 - Открытие списка ничего не пишет; `journal_mode` общих файлов не трогать (правила контракта).
 
 **Граничные случаи**
 
 - Нет связи с общей папкой: список показывается офлайн/недоступен, баннер предлагает кнопку «подключить», само не открывается (как сейчас).
 - Пустые списки: состояния «нет задач» / «всё выполнено» (тексты из `EMPTY_TEXT`).
-- Несколько участников: конфликт `version` → диалог разрешения конфликта (перенос логики `ConflictDialog` в UI + `api.py`).
+- Несколько участников: конфликт `version` → `409` + диалог разрешения (три действия + «задачу удалили»), логика `ConflictDialog`/`resolve_conflict` переносится в `api.py`.
 - Старая версия программы в общем списке: существующие столбцы не трогаем, новые — через `NEW_COLUMNS`.
 - Перезагрузка страницы/повторный запуск окна: `tick` с `since=0` восстанавливает состояние; источник правды — Python, JS-состояние не теряет данные.
-- drag&drop файлов из Проводника в окно: прототип обязан проверить (pywebview отдаёт пути — их читает `api.py`, см. риски).
+- drag&drop из Проводника: JS читает `File` (`.arrayBuffer()`) и шлёт multipart; путь в запросе не передаётся (см. 4.5/10).
 - Масштаб Windows 100/125/150 %: вёрстка адаптивна, окно корректно в DPI (проверка в прототипе и этапе 1).
 - WebView2 отсутствует: понятное сообщение со ссылкой на установку (см. 6).
-- Outlook/COM и снимок — в фоновом потоке (правило контракта, TD-11).
+- Outlook/COM и снимок — в фоновом потоке (правило контракта, TD-11); при снимке окно прячется на время выделения.
+- Закрытие окна во время скачивания/установки обновления или восстановления бэкапа — как сейчас (не прерывать начатое, корректно завершить).
 
 ---
 
 ## 8. Этапы с критериями готовности
 
-Правила: коммитить/ветвить только по `AGENTS.md` (ветка `feature/web-ui`, короткие ветки, слияние после зелёных тестов + `qa-reviewer` + обновлённый `status.md`). Каждый этап проходит `tester` (тесты) и `qa-reviewer` (ревью + тесты + линтер). Код — через `desktop-dev`/`android-dev`.
+Правила: работа ведётся **короткими ветками/PR** (правило `AGENTS.md`: «ветка живёт 1–3 дня», «в main — только проверенный код»); долгоживущая ветка `feature/web-ui`, где всё лежит до финала, **отклоняется** от правила и требует отдельного решения пользователя (см. §12). Каждый PR проходит `tester` (тесты) и `qa-reviewer` (ревью + тесты + линтер). Код — через `desktop-dev`/`android-dev`. Новые зависимости (`pywebview`, `pythonnet`) ставятся только с согласия пользователя (правило `AGENTS.md`).
 
-### Подготовка на `main` (до ветки, без видимых изменений)
+**Важно про тесты:** `unittest discover tests` **не запускает** Playwright — для UI-тестов нужна отдельная команда/обёртка (см. §9). Число тестов в README обновляется на этапе 4.
 
-- Вынести бизнес-функции из `TodoApp` в модули/чистые функции (фильтры, сортировка, поиск, быстрый ввод, повтор, «Мои задачи», управление списками, напоминания, баннер) и покрыть `unittest`.
-- Критерий: Tk-приложение работает как раньше, все 1285 тестов зелёные, дифф — только перенос логики (без нового UI).
-- `todo`-заготовки для `api.py` (контракты функций), согласование имён в `docs/contract.md`.
+Ниже — план миграции/удаления Tk-тестов по этапам: что выносится в логику, что переписывается на API/Playwright, что удаляется и что остаётся зелёным на каждом шаге.
 
-### Ветка `feature/web-ui`
+### Шаг A — Подготовка на `main` (без видимых изменений)
 
-**Этап 0 — прототип (проверка рисков до большого кода)**
-- `shell.py`: окно `pywebview` в PyInstaller-сборке (скрытые импорты `pythonnet`, WebView2Loader); `server.py`: локальный API + статика; `web/`: index.html + theme.css (светлая/тёмная), настоящий список из временной БД через `tick`.
-- Критерий: окно открывается в PyInstaller-сборке, список живёт, темы переключаются, замер старта и размера собранного exe, drag&drop файлов из Проводника работает, установщик с проверкой WebView2 собирается, `--debug-ui` открывает DevTools.
-- Решение: FastAPI+uvicorn vs `http.server`; Preact+htm vs чистый JS (по факту — рекомендуем чистый JS + минимум хелперов, чтобы не было npm).
+- Вынести в модули/чистые функции бизнес-логику `TodoApp` и **модульные функции, которые импортируют тесты**: `write_draft`, `clean_temp_files`, `search_stems`, `remind_label`, `is_risky_file`, `file_name_for_disk`, `write_csv`, `export_rows`, `prepare_import`, `read_csv`, `parse_csv_remind`, `TodoApp.open_file`, `temp_copy`, `preview_source`, `error_text`, `file_type_icon`, `_shell_icon_handle`, `build_email`, `small_picture` и др. (сверь по `test_core`, `test_open_copy`, `test_previews`, `test_file_icons`, `test_email_files`).
+- Правка `db.py`/`team.py`: убрать `after_idle`/зависимость `SharedConnection` от Tk, ввести владение соединениями (см. §3.3), перенести `restore_backup` (`restoring`/`close_quietly`). Покрыть тестами (включая временные общие папки).
+- Критерий: Tk-приложение работает как раньше, все 1285 тестов зелёные, дифф — только перенос логики (без нового UI). Тесты обновляются в этом же шаге **или** `todoro.py` временно реэкспортирует функции (переходный мост).
 
-**Этап 1 — список и карточка**
-- Список, карточка (описание/файлы/комментарии), форма со всеми полями, быстрый ввод, фильтры/поиск/сортировка, управление списками.
-- Горячие клавиши: F1, F2, Space, Delete, Ctrl+F, Ctrl+B, Ctrl+N, Esc, контекстное меню.
-- Критерий: полный цикл «создать → изменить → выполнить → удалить → найти → отфильтровать» глазами; тесты API + базовые Playwright-тесты.
+### Шаг B — сервер + API (`server.py`, `api.py`)
 
-**Этап 2 — доска, матрица, календарь**
-- Доска (drag&drop карточек между колонками), матрица (drag&drop меняет приоритет), календарь (сроки, повторы, «без срока»).
+- `server.py` (статика, токен, маршруты), `api.py` (фасад), тестовый сервер (порт `0`, заданный токен) для `unittest` и Playwright.
+- Критерий: API покрыт `unittest` (прямые вызовы + HTTP на временной БД); `test_phone`/`test_richtext`/`test_build_apk` зелёные; Tk пока не трогали.
+
+### Этап 0 — прототип (проверка рисков до большого кода)
+
+- `shell.py`: окно `pywebview` в PyInstaller-сборке (скрытые импорты `pythonnet`/`clr_loader`/`webview.platforms.*`/`clr`/`Python.Runtime`, `.NET Framework 4.6.2+`, `Microsoft.Web.WebView2.Core.dll`/`WebView2Loader.dll` (x64), `--collect-all webview`/`--add-data web;web` в `tools/build_installer.py`, пути ресурсов в frozen `sys._MEIPASS`, обработчик отсутствия WebView2 через `MessageBoxW`, `background_color=BG`, `window.events.closing`, иконка окна/панели задач); `web/`: index.html + theme.css (светлая/тёмная), настоящий список из временной БД через `tick`.
+- Критерий: окно открывается в PyInstaller-сборке (**совместимость `pythonnet` с Python 3.15.2 — проверить!**), список живёт, темы переключаются, замер старта и размера exe, **drag&drop файлов из Проводника** (multipart через `File.arrayBuffer()`), AppUserModelID/`icon.ico` подхватываются окном, установщик с проверкой WebView2 собирается, `--debug-ui` открывает DevTools, оверлей `snip.py` без Tk работает.
+- Решения по факту прототипа: сервер (`ThreadingHTTPServer` vs FastAPI+uvicorn), фронтенд (чистый JS vs Preact+htm), оверлей `snip.py` (Win32 layered vs окно pywebview).
+
+### Этап 1 — список и карточка
+
+- Список, карточка (описание/файлы/комментарии), форма со всеми полями, быстрый ввод, фильтры/поиск/сортировка (на Python), управление списками, конфликт `version` (`409`), перенос в другой список, письмо по задаче, колонки/статусы, бизнес-единицы.
+- Горячие клавиши: F1, F2, Space, Delete, Ctrl+F, Ctrl+B, Ctrl+N, Ctrl+E, Ctrl+V (вкладка «Файлы»), Esc, контекстное меню; глобальные Ctrl+Alt+T/S — слушатель без Tk (`start_hotkey` без `root.after`).
+- **Тесты**: UI-части `test_quick_add`, `test_form_layout`, `test_form_hints`, `test_date_entry`, `test_date_popup`, `test_dialog_fit`, `test_popup_inactive`, `test_column_order`, `test_list_title`, `test_open_copy`, `test_email_files`, `test_file_icons`, `test_side_desc_fit` переписываются на API/Playwright (или удаляются, если покрыты новыми).
+- Критерий: полный цикл «создать → изменить → выполнить → удалить → найти → отфильтровать» глазами; тесты API + базовые Playwright.
+
+### Этап 2 — доска, матрица, календарь
+
+- Доска (drag&drop карточек и колонок), матрица (drag&drop меняет приоритет), календарь (сроки, повторы, «без срока»).
+- **Тесты**: `test_calendar_drag`, `test_repeat` (UI-часть), `test_units` (UI), `test_initiator` — на API/Playwright.
 - Критерий: переносы работают и сохраняются, повторы/«без срока» корректны, глазами в обеих темах.
 
-**Этап 3 — периферия**
-- Настройки, телефон/QR (`segno`), обновления, бэкапы/CSV, справка (`help_text.py` → HTML), «Что нового», «О программе», тур, напоминания, Outlook/снимок, баннер связи, Тоторо/Котобус.
+### Этап 3 — периферия
+
+- Настройки (4 страницы, предпросмотр, смена темы), телефон/QR (`segno`, два режима), обновления, бэкапы/CSV, справка, «Что нового», «О программе», тур, напоминания, Outlook/снимок, баннер связи, Тоторо/Котобус, примеры, обратная связь.
 - Отдельный пункт: мелкие правки Android (фильтр «Просрочен…», мета-строка).
+- **Тесты**: `test_updater_zip`, `test_updater_cancel`, `test_backup`, `test_smart`, `test_suggest_ui`, `test_richtext_ui`, `test_previews`, `test_buddy_note` — логика в core, UI — на API/Playwright.
 - Критерий: все диалоги/окна работают, напоминания и связь с общей папкой как раньше.
 
-**Этап 4 — чистка и выпуск**
-- Удалить Tk и его тесты; `tools/make_screenshots.py` → Playwright (системный Edge); обновить `DESIGN.md`, `docs/contract.md` (разделы 2, 4, 5, 6, 7, 9 + архитектура), `docs/architecture.md`, `AGENTS.md`, `README.md`, `RELEASE_NOTES.md`.
-- Критерий: Tk-зависимостей нет, скриншоты README — Playwright, весь набор тестов зелёный, чек-лист раздела 6 выполнен, версия — предложить **3.0** (мажорное: смена UI, но совместимость данных сохранена).
+### Этап 4 — чистка и выпуск
+
+- Удалить Tk и оставшиеся Tk-тесты; `tools/make_screenshots.py` → Playwright; обновить `DESIGN.md`, `docs/contract.md`, `docs/architecture.md`, `AGENTS.md`, `README.md` (число тестов/файлов — сверить!), `RELEASE_NOTES.md`, `help_text.py`, `.opencode/skills/{ui,release}/SKILL.md`, `.opencode/agents/{desktop-dev,tester,qa-reviewer}.md`; сверить `README.md` с фактом; `NOTICE.md` не забыть.
+- Критерий: Tk-зависимостей нет, скриншоты README — Playwright, весь набор зелёный (core + API + Playwright — отдельной командой), чек-лист §6 выполнен, версия — **3.0** (мажорное: смена UI, но совместимость данных сохранена).
 
 ---
 
@@ -306,12 +343,14 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 
 - **Core (`unittest`)** — остаются: `db.py`, `team.py`, `phone.py`, `backup.py`, `richtext.py`, `smart.py`, `updater.py`, чистые бизнес-функции. Работают на временных БД (`TempDir`), без `%APPDATA%`, без сети/Outlook.
 - **API (`unittest`)** — прямые вызовы `api.py`-функций + HTTP через тестовый `server.py` на временной БД и случайном порту (как `tests/test_phone.py`).
-- **UI (Playwright)** — локальный помощник вне `requirements.txt` (рядом с ruff), системный Edge `channel="msedge"`; сервер поднимается с фиксированным токеном/портом на временной БД.
+- **UI (Playwright)** — локальный помощник вне `requirements.txt` (рядом с ruff), системный Edge `channel="msedge"`; сервер поднимается на свободном порту (`0`) с заданным токеном и временной БД.
 - **Скриншоты README** — Playwright (вместо `tools/make_screenshots.py`).
 
-**Оценка завязанности тестов на Tk:** в `tests/` 30 файлов, 1285 тестов. Из них **26 файлов импортируют `todoro`** и создают Tk-окна (за краем экрана): `test_core`, `test_quick_add`, `test_repeat`, `test_calendar_drag`, `test_form_layout`, `test_form_hints`, `test_date_entry`, `test_date_popup`, `test_dialog_fit`, `test_popup_inactive`, `test_previews`, `test_suggest_ui`, `test_richtext_ui`, `test_buddy_note`, `test_column_order`, `test_units`, `test_initiator`, `test_list_title`, `test_open_copy`, `test_email_files`, `test_file_icons`, `test_side_desc_fit`, `test_smart`, `test_updater_zip`, `test_updater_cancel`, `test_backup`. Не импортируют `todoro` напрямую: `test_phone`, `test_richtext`, `test_build_apk`, `test_board_speed`; но `test_board_speed` тоже про Tk (импортирует `tests.test_quick_add` и проверяет `KanbanBoard`), так что от Tk не зависят только `test_phone`, `test_richtext`, `test_build_apk`.
+**Оценка завязанности тестов на Tk:** в `tests/` 30 файлов, 1285 тестов. **26 файлов импортируют `todoro`**. Из них **создают Tk-окна (`tk.Tk()`/`WindowTestCase`) 17 файлов** — `test_quick_add`, `test_repeat`, `test_calendar_drag`, `test_form_layout`, `test_form_hints`, `test_date_entry`, `test_date_popup`, `test_dialog_fit`, `test_popup_inactive`, `test_suggest_ui`, `test_richtext_ui`, `test_buddy_note`, `test_column_order`, `test_units`, `test_initiator`, `test_side_desc_fit`, `test_backup` — плюс `test_board_speed` (окна через `tests.test_quick_add`). **Импортируют `todoro`, но окон не создают 9 файлов** (часть вызывает методы `TodoApp` как функции, подменяет `ImageTk`): `test_core`, `test_email_files`, `test_file_icons`, `test_list_title`, `test_open_copy`, `test_previews`, `test_smart`, `test_updater_cancel`, `test_updater_zip`. От Tk не зависят полностью: `test_phone`, `test_richtext`, `test_build_apk`.
 
-План переписывания: в «Подготовке» логические части этих тестов переводятся на чистые функции (остаются зелёными); в этапах 1–3 UI-части переписываются на Playwright/API; в этапе 4 Tk-тесты удаляются. Итого UI-тесты (~26 файлов, бóльшая часть 1285) распределяются по этапам, core остаются.
+План переписывания: в «Подготовке» (шаг A) логические/модульные части переводятся на чистые функции (остаются зелёными); в этапах 1–3 UI-части переписываются на Playwright/API или удаляются (распределение — в §8); в этапе 4 Tk-тесты удаляются окончательно.
+
+**Playwright**: тестовый сервер поднимается на порту `0` (свободный), с заданным токеном, **без pywebview**; системный Edge `channel="msedge"`; `--debug-ui` в Edge не ломает single-instance и закрытие окна. Запуск — отдельной командой-обёрткой (не `unittest discover tests`).
 
 **Проверка глазами** — обязательна (правила контракта): запуск на временных данных, скриншот только нужного окна, обе темы; длинные названия задач — на многоточие; масштаб 100/125/150 %.
 
@@ -321,20 +360,21 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 
 | Риск | Что проверяет прототип (этап 0) |
 |---|---|
-| `pywebview` в PyInstaller (`pythonnet`, WebView2Loader, скрытые импорты), вес exe, антивирусы | сборка exe, размер, запуск, отсутствие ложных срабатываний |
+| `pywebview` + `pythonnet` в PyInstaller (совместимость с Python 3.15.2, `clr_loader`, скрытые импорты, WebView2Loader), вес exe, антивирусы | сборка exe, размер, запуск, отсутствие ложных срабатываний |
 | WebView2 на старых/LTSC машинах | проверка реестра + сценарий без runtime; тест на машине без runtime |
-| drag&drop файлов из Проводника | реальный drag&drop, чтение путей через `api.py` |
-| rich-описание | textarea + предпросмотр из `richtext.py` (экранированный HTML) |
-| большие общие списки (размер JSON, частота опроса) | замер `tick` на искусственно большом списке |
+| drag&drop файлов из Проводника | реальный drag&drop: `File.arrayBuffer()` → multipart; проверить, даёт ли pywebview пути (тогда — привилегированный мост, не HTTP-поле) |
+| rich-описание | textarea + предпросмотр из `richtext.blocks()` через DOM/`textContent` (без `innerHTML`) |
+| большие общие списки (размер JSON, частота опроса) | замер `tick` на искусственно большом списке; кэш наблюдателя вместо чтения SQLite на каждый `tick` |
 | масштаб Windows 100/125/150 % | запуск в разных DPI, скриншоты |
-| время старта (uvicorn/FastAPI + pywebview + WebView2) | замер «до/после» |
-| FastAPI+uvicorn vs `http.server`; Preact+htm vs чистый JS | решение по факту прототипа |
+| время старта (сервер + pywebview + WebView2) | замер «до/после» |
+| сервер (`ThreadingHTTPServer` vs FastAPI+uvicorn); фронтенд (чистый JS vs Preact+htm); оверлей `snip.py` (Win32 layered vs окно pywebview) | решение по факту прототипа |
+| `snip.py` без Tk (layered window, прозрачность, выделение, `take_snip` прячет окно и ждёт) | прототип оверлея + тесты `select_area`/`take_snip` |
 
 ---
 
 ## 11. Документация, релиз и владельцы файлов
 
-**Обновить:** `DESIGN.md` (структура экранов, CSS-токены, скругления/тени/иконки), `docs/contract.md` (разделы 2 «данные» — без изменений схемы, но с новыми чистыми функциями; 4 — добавить `/ui/v1/*`; 5 «экраны» — web; 6 «взаимодействие» — `shell/server/api`; 7 «дизайн» — CSS; 9 «владельцы»), `docs/architecture.md` (схема слоёв и список файлов), `AGENTS.md` (команды запуска web-приложения, Playwright, удалить Tk-команды), `README.md` (состав файлов, скриншоты, число тестов, команды), `RELEASE_NOTES.md` («## Не выпущено» → новый вид), `help_text.py` (тексты «Окно программы» и тур — под web-интерфейс).
+**Обновить:** `DESIGN.md` (структура экранов, CSS-токены, скругления/тени/иконки), `docs/contract.md` (разделы 2 «данные» — без изменений схемы, но с новыми чистыми функциями; 4 — добавить `/ui/v1/*`; 5 «экраны» — web; 6 «взаимодействие» — `shell/server/api`; 7 «дизайн» — CSS; 9 «владельцы»), `docs/architecture.md` (схема слоёв и список файлов), `AGENTS.md` (команды запуска web-приложения и Playwright, удалить Tk-команды; пометить `web/theme.css` как второй источник палитры), `README.md` (состав файлов, скриншоты, число тестов, команды — сверить перед слиянием), `RELEASE_NOTES.md` («## Не выпущено» → новый вид), `help_text.py` (тексты «Окно программы» и тур — под web-интерфейс), `.opencode/skills/ui/SKILL.md`, `.opencode/skills/release/SKILL.md`, `.opencode/agents/desktop-dev.md`, `.opencode/agents/tester.md`, `.opencode/agents/qa-reviewer.md` (там Tkinter/`ui.*`/`ImageGrab`), `NOTICE.md`, `requirements.txt` (зависимости с версиями — TD-25), docstring `tools/build_installer.py` (новые data-файлы/импорты).
 
 **Версия:** предложить **3.0**.
 
@@ -343,16 +383,24 @@ updater.py, tray.py, help_text.py, examples.py  — не меняются (по 
 - `web/**` → **desktop-dev** (это UI настольного приложения, не Android).
 - `api.py`, `server.py`, `shell.py` → **desktop-dev**.
 - `tools/make_screenshots.py` (переписан на Playwright) → **desktop-dev**.
-- Playwright-тесты в `tests/` → **tester**; конфиг/описание Playwright → `orchestrator` (docs) или `desktop-dev` (tools).
+- Playwright-тесты в `tests/` → **tester**; конфиг/описание Playwright — выбрать **одного** владельца (тесты — `tester`, скрипт скриншотов — `desktop-dev`).
 - `todoro.py` остаётся у **desktop-dev** (тонкая точка входа + константы).
+
+Согласование имён полей `/ui/v1/*` и чистых функций: `desktop-dev` **предлагает**, `orchestrator` **вносит** в `docs/contract.md` (раздел 4/9) до начала этапа 1. Правки `docs/contract.md`, `AGENTS.md` и `.opencode/agents/` вносит только `orchestrator`.
 
 ---
 
-## 12. Открытые вопросы пользователю
+## 12. Согласованные решения (23.12.2026)
 
-1. **Стек сервера**: FastAPI+uvicorn (проверено в другом веб-проекте команды, но +2 зависимости и вес) или минимальный `http.server`/`ThreadingHTTPServer` (легче, но руками маршруты/streaming)? Рекомендация — FastAPI+uvicorn.
-2. **Фронтенд**: чистый JS без зависимостей (рекомендую) или вендорить Preact+htm (~15 КБ)? Решение можно отложить до прототипа.
-3. **Версия**: выпускать как **3.0** (мажор) или 2.30? Рекомендация — 3.0 (смена UI, данные совместимы).
-4. **Android-мелочи** (фильтр «Просрочен…», мета-строка): делать в рамках этой задачи (этап 3) или отдельной задачей?
-5. **Нужен ли `--debug-ui` по умолчанию скрытым**, или достаточно кнопки/флага только для разработки? (Предполагается: только флаг.)
-6. **Лимит размера вложений** при загрузке из окна: оставить как сейчас (без жёсткого лимита, по месту) или ввести фиксированный (например 25 МБ)? Рекомендация — ввести лимит с понятным сообщением.
+Открытые вопросы закрыты пользователем — приняты рекомендации:
+
+1. **Стек сервера** — `ThreadingHTTPServer` (стандартная библиотека, как в `phone.py`); FastAPI + uvicorn — только если прототип этапа 0 покажет, что средств stdlib не хватает.
+2. **Фронтенд** — чистый JS без зависимостей (без npm и сборки); Preact + htm — только если прототип покажет, что без него тяжело.
+3. **Версия релиза** — **3.0** (мажорная: смена интерфейса, данные совместимы).
+4. **Android-мелочи** (обрезанный фильтр «Просрочен…», мелкая мета-строка) — отдельной небольшой задачей, не в этой.
+5. **Ветки** — короткие ветки/PR по этапам (§8), долгоживущая ветка не используется.
+6. **Смена темы** — на лету через CSS-переменные (атрибут `data-theme` на `<html>`), без перезапуска приложения.
+7. **Скрытый старт Outlook/снимка** — отдельное компактное окно pywebview под форму; главное окно не поднимается (как сейчас).
+8. **Лимит вложений** — оставить 25 МБ (`db.MAX_ATTACHMENT`), продублировать ограничение на HTTP-слое (`413` до чтения тела).
+
+Открытых вопросов не осталось. Порядок работы: сначала **технический спайк pywebview** (часть этапа 0: окно WebView2 в PyInstaller-сборке, `pythonnet` на Python 3.15, замер старта/размера) — проверка «идём/не идём»; затем шаг A (подготовка), шаг B (сервер + API), этап 0, этапы 1–4.
